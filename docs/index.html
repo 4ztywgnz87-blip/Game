@@ -437,6 +437,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .ldot.dark{box-shadow:0 0 0 4px #050507;outline:2px dashed #B4B9C6;outline-offset:5px}
 .brushprev{left:50%;top:8px;transform:translateX(-50%);display:flex;flex-direction:column;gap:2px}
 .brushprev div{display:flex;gap:2px}.brushprev i{display:block;width:14px;height:14px}
+.broken{background:var(--bg);box-shadow:inset 0 0 0 2px var(--line);animation:crumble .25s var(--ease)}
+@keyframes crumble{from{transform:scale(.6);opacity:0}}
 .bcell{background:var(--line)}
 .bcell.well{background:var(--surface);box-shadow:inset 0 0 0 4px var(--c)}
 .bcell.nope{animation:wiggle .3s}
@@ -1219,7 +1221,7 @@ const PCOL={r:'var(--cr)',b:'var(--cb)',y:'var(--cy)',by:'var(--cg)',br:'var(--c
 const PWALL={R:'r',B:'b',Y:'y',G:'by',P:'br',N:'ry'};
 const pmix=(c,p)=>c==='m'?'m':c===''?p:c.includes(p)?c:c.length===1?[...(c+p)].sort().join(''):'m';
 const swipeText=p=>{const n={U:'up',D:'down',L:'left',R:'right',W:'tap'};let o=[],i=0;while(i<p.length){let j=i;while(p[j]===p[i])j++;o.push(n[p[i]]+(j-i>1?' ×'+(j-i):''));i=j}return o.join(', ')};
-function prismLevel(a,map){
+function prismLevel(a,map,{crumble=false}={}){
   const R=map.length,C=map[0].length,g=grid(a,R,C);g.b.style.background='var(--surface)';
   let P,O;
   map.forEach((row,r)=>[...row].forEach((ch,c)=>{
@@ -1233,12 +1235,14 @@ function prismLevel(a,map){
   }));
   const me=a.el('div','sdot prism-me',g.b);let col='';const ins=Math.round(g.cell*.2);
   const paint=()=>{g.at(me,P[0],P[1],ins);me.style.setProperty('--c',col?PCOL[col]:'transparent');me.classList.toggle('clear',!col)};paint();
-  const pass=(r,c)=>{if(r<0||c<0||r>=R||c>=C)return false;const ch=map[r][c];if(ch==='#')return false;if(PWALL[ch])return PWALL[ch]===col;return true};
+  const broken=new Set();
+  const pass=(r,c)=>{if(r<0||c<0||r>=R||c>=C)return false;if(broken.has(r*C+c))return false;const ch=map[r][c];if(ch==='#')return false;if(PWALL[ch])return PWALL[ch]===col;return true};
   let busy=false,done=false;const queue=[];
   const go=d=>{if(done)return;if(busy){if(queue.length<60)queue.push(d);return}
     const[dr,dc]=DIRS[d];let[r,c]=P;if(!pass(r+dr,c+dc)){a.buzz(5);if(queue.length)go(queue.shift());return}
     r+=dr;c+=dc;let n=1;while(map[r][c]==='~'&&pass(r+dr,c+dc)){r+=dr;c+=dc;n++}
     const ch=map[r][c];if('rby'.includes(ch)&&ch!=='.')col=pmix(col,ch);if(ch==='w')col='';
+    if(crumble){const[pr,pc]=P;broken.add(pr*C+pc);const h=g.put('broken',pr,pc,0);h.style.zIndex=1}
     busy=true;me.style.transitionDuration=(.06*n+.08)+'s';P=[r,c];paint();a.buzz(ch==='w'||'rby'.includes(ch)?12:6);
     setTimeout(()=>{busy=false;if(P[0]===O[0]&&P[1]===O[1]){done=true;const rr=me.getBoundingClientRect();a.solve(rr.left+rr.width/2,rr.top+rr.height/2);return}if(queue.length)go(queue.shift())},60*n+100)};
   return swipes(a.stage,go);
@@ -2457,96 +2461,36 @@ const LEVELS=[
 /* 80 — finale */
 {hints:['Two rows of holes, a plate, a door. Three echoes.','Two echoes have to become a bridge. The third crosses it and holds the door open for you.','Run 1: up ×3. Run 2: up ×5. Run 3: up ×8, right ×3. Run 4: up ×6, left ×2, tap ×3, left, up, up.'],
  init(a){return echoLevel(a,this,['O#....1','.#.....','a......','#xxxxxx','#......','#xxxxxx','#......','#......','#..S...'],{max:3})}},
-/* 81 — paint */
-{hints:['The red wall only lets red things through.','Walk over a paint pot to take its colour.','Up twice, right twice onto the red pot, back left twice, then straight up.'],
- init(a){return prismLevel(a,['...O...','###R###','.......','.......','.....r.','.......','...S...'])}},
-/* 82 — mix */
-{hints:['The last wall is purple. There is no purple pot.','Colours mix: red and blue make purple, blue and yellow make green, red and yellow make orange.','Take the red, go through the red wall, take the blue, then go through the purple wall.'],
- init(a){return prismLevel(a,['...O...','###P###','.b.....','.......','###R###','.....r.','...S...'])}},
-/* 83 — filters */
-{hints:['Each beam must reach its ring in the colour of the ring.','A filter takes one colour out of white light: cyan takes out red, magenta takes out green, yellow takes out blue.','Top: magenta and yellow. Middle: cyan and magenta. Bottom: cyan and yellow.'],
- init(a){
-  const want=['#FF3B3B','#3D6BFF','#2BE05A'],F={c:'#22E5FF',m:'#FF3DF2',y:'#FFE53D'};
-  const beamCol=fs=>{let r=1,gg=1,b=1;fs.forEach(f=>{if(f==='c')r=0;if(f==='m')gg=0;if(f==='y')b=0});const k=''+r+gg+b;
-    return{'111':'#FFFFFF','100':'#FF3B3B','010':'#2BE05A','001':'#3D6BFF','011':'#22E5FF','101':'#FF3DF2','110':'#FFE53D','000':'var(--line)'}[k]};
-  const ys=[.18,.38,.58].map(f=>a.h*f),x0=28,x1=a.w-40,sx=[a.w*.42,a.w*.62],z=Math.min(52,a.w*.13);
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width',a.w);svg.setAttribute('height',a.h);svg.style.cssText='position:absolute;left:0;top:0;pointer-events:none';a.stage.appendChild(svg);
-  const slots=[[null,null],[null,null],[null,null]];
-  const filters=['m','c','y','c','m','y'].map((k,i)=>({k,i,at:null}));let sel=null,done=false;
-  const slotEls=[];ys.forEach((y,b)=>sx.forEach((x,s)=>{const e=a.el('button','abs fslot');Object.assign(e.style,{width:z+'px',height:z*1.3+'px',left:x-z/2+'px',top:y-z*.65+'px'});e.onclick=ev=>{ev.stopPropagation();place(b,s)};slotEls.push(e)}));
-  ys.forEach((y,b)=>{const e=a.el('div','abs fsrc');Object.assign(e.style,{left:x0-14+'px',top:y-10+'px'});const t=a.el('div','abs fsensor');Object.assign(t.style,{left:x1-6+'px',top:y-17+'px'});t.style.setProperty('--want',want[b]);t.dataset.b=b});
-  const tray=a.el('div','abs ftray');tray.style.bottom=`calc(24px + env(safe-area-inset-bottom,0px))`;tray.onclick=()=>{if(sel){sel.at=null;sel=null;paint()}};
-  const fEls=filters.map(f=>{const e=a.el('button','abs filter');e.style.setProperty('--f',F[f.k]);Object.assign(e.style,{width:z*.8+'px',height:z*1.1+'px'});e.onclick=ev=>{ev.stopPropagation();if(done)return;sel=sel===f?null:f;a.buzz(5);paint()};return e});
-  function place(b,s){if(done||!sel)return;const other=filters.find(f=>f.at&&f.at[0]===b&&f.at[1]===s);if(other&&other!==sel)other.at=sel.at;sel.at=[b,s];sel=null;a.buzz(8);paint()}
-  function paint(){const trayF=filters.filter(f=>!f.at);const tr=tray.getBoundingClientRect(),sr=a.stage.getBoundingClientRect();
-    filters.forEach((f,i)=>{const e=fEls[i];e.classList.toggle('sel',sel===f);
-      if(f.at){Object.assign(e.style,{left:sx[f.at[1]]-z*.4+'px',top:ys[f.at[0]]-z*.55+'px'})}
-      else{const k=trayF.indexOf(f);Object.assign(e.style,{left:a.w/2-(trayF.length*(z*.8+10))/2+k*(z*.8+10)+'px',top:tr.top-sr.top+8+'px'})}});
-    let out='';const got=[];ys.forEach((y,b)=>{const f1=filters.filter(f=>f.at&&f.at[0]===b&&f.at[1]===0).map(f=>f.k),f2=filters.filter(f=>f.at&&f.at[0]===b&&f.at[1]===1).map(f=>f.k);
-      const c0='#FFFFFF',c1=beamCol(f1),c2=beamCol([...f1,...f2]);got.push(c2);
-      out+=`<line x1="${x0}" y1="${y}" x2="${sx[0]}" y2="${y}" stroke="${c0}" stroke-width="5"/><line x1="${sx[0]}" y1="${y}" x2="${sx[1]}" y2="${y}" stroke="${c1}" stroke-width="5"/><line x1="${sx[1]}" y1="${y}" x2="${x1}" y2="${y}" stroke="${c2}" stroke-width="5"/>`});
-    svg.innerHTML=out;a.stage.querySelectorAll('.fsensor').forEach((t,b)=>t.style.background=got[b]);
-    if(got.every((c,b)=>c===want[b])){done=true;a.buzz(14);setTimeout(()=>a.solve(),400)}}
-  paint();
-  a.stage._filters=()=>{const plan=[[0,'m'],[0,'y'],[1,'c'],[1,'m'],[2,'c'],[2,'y']];const used=new Set();plan.forEach(([b,k],i)=>{const f=filters.find(f=>f.k===k&&!used.has(f));used.add(f);sel=f;place(b,i%2)})};
- }},
-/* 84 — ice and paint */
-{hints:['Ice keeps you sliding until you reach a tile that is not ice.','You can only stop on a pot, a normal tile or against something solid. The green wall needs blue and yellow.','Swipe: '+swipeText('ULLUURUDDRRUURURU')+'.'],
- init(a){return prismLevel(a,['.~..#OB','...#.G.','.b#.~Y.','.~#.y..','..#...#','.B.....','......~','..~...~','.YS.~.~'])}},
-/* 85 — green */
-{hints:['Find the colours the walls ask for, in the right order.','Red is a trap here: once a colour is in, it does not come out.','Swipe: '+swipeText('URRUUUURRRDDDLLLDLLULUUUUUURRRRR')+'.'],
- init(a){return prismLevel(a,['...G.O.','..G...#','...G##.','y##...b','B.#....','.R#....','..#....','....r..','.S#..Y.'])}},
-/* 86 — spotlights */
-{hints:['Light adds up: red and green make yellow, green and blue make cyan, red and blue make magenta, all three make white.','Drag the three lights. Each dot shows the colour it needs on its ring; the empty ring has to stay dark.','Make a triangle: red top left, green top right, blue in the middle below, all three overlapping in the centre.'],
- init(a){
-  const H=a.h-40,rr=Math.min(a.w,H)*.24;
-  const sol={r:[a.w*.36,H*.36],g:[a.w*.64,H*.36],b:[a.w*.5,H*.36+rr*.95]};
-  const pane=a.el('div','abs lightpane');pane.style.inset='0';
-  const L=[['r','#FF2A2A'],['g','#2AFF4A'],['b','#2A5BFF']].map(([k,c],i)=>{const e=a.el('div','abs spot',pane);Object.assign(e.style,{width:rr*2+'px',height:rr*2+'px',background:`radial-gradient(circle,${c} 0,${c} 96%,transparent 100%)`});
-    return{k,e,p:[a.w*(.3+i*.2),H*.8]}});
-  const cen=[(sol.r[0]+sol.g[0]+sol.b[0])/3,(sol.r[1]+sol.g[1]+sol.b[1])/3];
-  const pts=[cen,[ (sol.r[0]+sol.g[0])/2,sol.r[1]-rr*.55],[(sol.g[0]+sol.b[0])/2+rr*.35,(sol.g[1]+sol.b[1])/2+rr*.1],[(sol.r[0]+sol.b[0])/2-rr*.35,(sol.r[1]+sol.b[1])/2+rr*.1],[sol.r[0]-rr*.6,sol.r[1]-rr*.25],[a.w*.5,H*.36-rr*1.15]];
-  const inL=(p,c)=>Math.hypot(p[0]-c[0],p[1]-c[1])<rr;
-  const colOf=(p,pos)=>{const s=['r','g','b'].map(k=>inL(p,pos[k])?1:0).join('');return{'000':'#000000','100':'#FF2A2A','010':'#2AFF4A','001':'#2A5BFF','110':'#FFE02A','011':'#2AF0FF','101':'#FF2AF0','111':'#FFFFFF'}[s]};
-  const target=pts.map(p=>colOf(p,sol));
-  const dots=pts.map((p,i)=>{const e=a.el('div','abs ldot'+(target[i]==='#000000'?' dark':''));Object.assign(e.style,{left:p[0]-11+'px',top:p[1]-11+'px'});e.style.setProperty('--want',target[i]);return e});
-  let drag=null,done=false;
-  const paint=()=>{const pos={};L.forEach(l=>{pos[l.k]=l.p;Object.assign(l.e.style,{left:l.p[0]-rr+'px',top:l.p[1]-rr+'px'})});
-    const got=pts.map(p=>colOf(p,pos));dots.forEach((d,i)=>d.style.background=got[i]);return got.every((c,i)=>c===target[i])};
-  paint();
-  const loc=e=>{const r=a.stage.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  pane.onpointerdown=e=>{if(done)return;const[x,y]=loc(e);let best=null,bd=rr;L.forEach(l=>{const d=Math.hypot(l.p[0]-x,l.p[1]-y);if(d<bd){bd=d;best=l}});if(!best)return;pane.setPointerCapture(e.pointerId);drag={l:best,ox:x-best.p[0],oy:y-best.p[1]}};
-  pane.onpointermove=e=>{if(!drag)return;const[x,y]=loc(e);drag.l.p=[x-drag.ox,y-drag.oy];paint()};
-  pane.onpointerup=()=>{if(!drag)return;drag=null;if(paint()){done=true;a.buzz(14);setTimeout(()=>a.solve(),400)}};
-  a.stage._lights=()=>{L.forEach(l=>l.p=sol[l.k].slice());drag={l:L[0]};pane.onpointerup()};
- }},
-/* 87 — wash */
-{hints:['Sometimes you need to start over with a clean colour.','The white basin washes your colour off completely.','Swipe: '+swipeText('URURURURURUUUDDDDLDDRRUDLDLLUULLUUUUU')+'.'],
- init(a){return prismLevel(a,['#O#R.b.','R...#..','#...#..','...#...','.w#...N','.P...#r','#...B..','......y','S.P....'])}},
-/* 88 — brush */
-{hints:['Paint the floor exactly like the small picture. Every square you step on takes your colour.','The two pots change your brush. Wet paint can not be walked on again, but the pots can.','Swipe: '+swipeText('DRDRUUULDLULDDDDRURDR')+'.'],
- init(a){
-  const target=['rrbb','rRbb','rrrb','rrBb','rrbb'],R=5,C=4;const isW=(r,c)=>'RB'.includes(target[r][c]);
-  const prev=a.el('div','abs brushprev');prev.innerHTML=target.map(row=>`<div>${[...row].map(ch=>`<i style="background:${ch==='R'||ch==='B'?'var(--surface)':ch==='r'?'var(--cr)':'var(--cb)'};${ch==='R'||ch==='B'?`box-shadow:inset 0 0 0 2px ${ch==='R'?'var(--cr)':'var(--cb)'}`:''}"></i>`).join('')}</div>`).join('');
-  const g=grid(a,R,C,{pad:28});g.b.style.top=parseFloat(g.b.style.top)+36+'px';
-  const cells=target.map((row,r)=>[...row].map((ch,c)=>{const e=g.put('bcell',r,c,2);if(isW(r,c)){e.classList.add('well');e.style.setProperty('--c',ch==='R'?'var(--cr)':'var(--cb)')}return e}));
-  let P,col,painted,done=false;const me=a.el('div','sdot prism-me',g.b);
-  const reset=()=>{P=[1,1];col='r';painted=new Map();cells.flat().forEach(e=>e.style.removeProperty('background'));draw()};
-  const draw=()=>{g.at(me,P[0],P[1],Math.round(g.cell*.24));me.style.setProperty('--c',PCOL[col])};
-  reset();
-  const go=d=>{if(done)return;const[dr,dc]=DIRS[d];const r=P[0]+dr,c=P[1]+dc;if(r<0||c<0||r>=R||c>=C||painted.has(r+','+c)){a.buzz(5);return}
-    P=[r,c];if(isW(r,c)){col=target[r][c]==='R'?'r':'b';a.buzz(10);draw();return}
-    painted.set(r+','+c,col);cells[r][c].style.background=PCOL[col];a.buzz(6);draw();
-    if(col!==target[r][c]){a.buzz([30,40,30]);done=true;cells[r][c].classList.add('nope');setTimeout(()=>{cells[r][c].classList.remove('nope');done=false;reset()},700);return}
-    if(painted.size===R*C-2){done=true;const rr=g.b.getBoundingClientRect();setTimeout(()=>a.solve(rr.left+rr.width/2,rr.top+rr.height/2),300)}};
-  return swipes(a.stage,go);
- }},
-/* 89 — colour maze */
-{hints:['Every rule at once: pots, mixing, mud and a wash basin.','Mud is not the end: the basin cleans it. Plan which wall needs which colour.','Swipe: '+swipeText('ULULURRUUURUDRDDLLLDDLUUULUUU')+'.'],
- init(a){return prismLevel(a,['O...#..','..P#w..','.#N.bB.','G..NG..','......Y','...r.wP','#y.#.#.','....#..','.R.S...'])}},
-/* 90 — prism finale */
-{hints:['Ice, pots, a basin and walls of every colour.','Count your colours before you slide: you can not stop halfway across the ice.','Swipe: '+swipeText('UUURRRUULLULLLDDRRDDDLLDDUURRUURUURRUU')+'.'],
- init(a){return prismLevel(a,['~y...#O','.~.P~BG','..#r...','...YGNw','#~P....','.##....','.~...N.','.w.~...','b.RS...'])}},
+/* 81 — crumble */
+{hints:["Every tile crumbles the moment you leave it, so each tile and each pot can be used only once.","The order you need: the basin, then red, then red, then the red wall.",'Swipe: '+swipeText("RRRURUUULLLUURR")+'.'],
+ init(a){return prismLevel(a,["#..O#.",".R##..","N..rr.","..#Y..",".G.#.#",".##...","S..w#."],{crumble:true})}},
+/* 82 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: blue, then the basin, then blue, then the blue wall.",'Swipe: '+swipeText("UUULUURDRRU")+'.'],
+ init(a){return prismLevel(a,["...b#O",".#...B","#..w.Y","##N.#.",".R#b.#","...S#."],{crumble:true})}},
+/* 83 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: red, then blue, then the purple wall.",'Swipe: '+swipeText("LLURUUURDRRUU")+'.'],
+ init(a){return prismLevel(a,["##.G.O","...b#P","bw....",".#.#.#","#....r",".r.S#."],{crumble:true})}},
+/* 84 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: the basin, then yellow, then the yellow wall.",'Swipe: '+swipeText("ULULLULUURURRR")+'.'],
+ init(a){return prismLevel(a,["...Y.O","#.yP#.","..#y.G","#..#..",".r...#","...#.w","....bS"],{crumble:true})}},
+/* 85 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: red, then yellow, then the orange wall.",'Swipe: '+swipeText("ULLULUUURRDRRUR")+'.'],
+ init(a){return prismLevel(a,["...#NO",".#.y.R",".##.Y.",".r#b..","......","..bS##"],{crumble:true})}},
+/* 86 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: blue, then yellow, then yellow, then yellow, then the green wall.",'Swipe: '+swipeText("RUULULDLLUULUU")+'.'],
+ init(a){return prismLevel(a,["O.##..","G#.##.","....#.","wyw.b#",".yy...","..#.#.","..N.S."],{crumble:true})}},
+/* 87 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: red, then the red wall, then the red wall, then yellow, then yellow, then red, then the orange wall, then yellow, then the basin.",'Swipe: '+swipeText("ULULURUUUU")+'.'],
+ init(a){return prismLevel(a,["POw...",".w#...","Ry##y.","wNbBRw","yr.#.B","yRB###","bRr..P",".PS#ww"],{crumble:true})}},
+/* 88 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: the basin, then red, then blue, then blue, then the purple wall, then the basin.",'Swipe: '+swipeText("RUUUULDLLLULLUUUR")+'.'],
+ init(a){return prismLevel(a,["wO.#.#.",".N#....",".#.#.#.",".P.##br",".#...b.",".#.##.w","R..#r#.",".....S."],{crumble:true})}},
+/* 89 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: blue, then the blue wall, then blue, then the basin, then yellow, then the yellow wall, then yellow.",'Swipe: '+swipeText("LUUURULURRRUULL")+'.'],
+ init(a){return prismLevel(a,["#OyY.#.",".##.#..",".......","yw#.w..",".b#.#..","BR....#",".....#.","bS....."],{crumble:true})}},
+/* 90 — crumble */
+{hints:["Plan the whole route before you move: tiles crumble behind you.","The order you need: the basin, then blue, then the blue wall, then red, then the purple wall.",'Swipe: '+swipeText("LULUUURURULLDLDLLUUR")+'.'],
+ init(a){return prismLevel(a,["PO#B.b",".#....",".r..w#","B.y.#.",".##.#.","#....B",".###.S"],{crumble:true})}},
 ];
 
 renderAll();
